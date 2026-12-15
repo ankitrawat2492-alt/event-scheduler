@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campus Event Scheduler</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 800px; margin: 20px auto; padding: 0 12px; color: #222; }
+  h2 { margin-bottom: 4px; }
+  .sub { color: #666; margin-top: 0; font-size: 14px; }
+  form, .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  input, button { padding: 8px; font-size: 14px; }
+  button { cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+  th { background: #f3f3f3; }
+  #msg { color: #c00; min-height: 1.2em; margin-bottom: 8px; }
+  .note { color: #666; font-size: 13px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<h2>Campus Event Scheduler</h2>
+<p class="sub">Add events, avoid venue clashes, search and manage the campus calendar.</p>
+
+<form id="f">
+  <input name="name" placeholder="Event name" maxlength="49" required>
+  <input name="venue" placeholder="Venue" maxlength="29" required>
+  <input name="date" type="date" required>
+  <input name="start" type="time" required>
+  <input name="end" type="time" required>
+  <button>Add event</button>
+</form>
+<div id="msg"></div>
+
+<div class="row"><input id="q" placeholder="Search name or venue"></div>
+
+<table>
+  <thead><tr><th>Name</th><th>Venue</th><th>Date</th><th>Time</th><th></th></tr></thead>
+  <tbody id="list"></tbody>
+</table>
+<p class="note">Events are saved in your own browser (localStorage).</p>
+
+<script>
+const KEY = "campusEvents";
+let events = [];
+
+function loadData() {
+  try { events = JSON.parse(localStorage.getItem(KEY)) || []; }
+  catch (e) { events = []; }
+}
+function saveData() {
+  try { localStorage.setItem(KEY, JSON.stringify(events)); } catch (e) {}
+}
+
+const toNum = s => parseInt(s.replace(":", ""), 10);
+const fmt = n => String(n).padStart(4, "0").replace(/(\d\d)(\d\d)/, "$1:$2");
+
+function hasClash(e) {
+  return events.some(x =>
+    x.venue.toLowerCase() === e.venue.toLowerCase() &&
+    x.date === e.date &&
+    e.start < x.end && x.start < e.end);
+}
+
+function nextId() {
+  return events.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+}
+
+function render() {
+  const q = document.getElementById("q").value.toLowerCase();
+  const body = document.getElementById("list");
+  body.innerHTML = "";
+  events.slice()
+    .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)
+    .filter(e => e.name.toLowerCase().includes(q) || e.venue.toLowerCase().includes(q))
+    .forEach(e => {
+      const tr = document.createElement("tr");
+      [e.name, e.venue, e.date, fmt(e.start) + " - " + fmt(e.end)].forEach(v => {
+        const td = document.createElement("td");
+        td.textContent = v;
+        tr.appendChild(td);
+      });
+      const td = document.createElement("td");
+      const b = document.createElement("button");
+      b.textContent = "Delete";
+      b.onclick = () => {
+        events = events.filter(x => x.id !== e.id);
+        saveData();
+        render();
+      };
+      td.appendChild(b);
+      tr.appendChild(td);
+      body.appendChild(tr);
+    });
+}
+
+document.getElementById("q").oninput = render;
+
+document.getElementById("f").onsubmit = ev => {
+  ev.preventDefault();
+  const d = Object.fromEntries(new FormData(ev.target));
+  const e = {
+    id: nextId(),
+    name: d.name.trim(),
+    venue: d.venue.trim(),
+    date: d.date,
+    start: toNum(d.start),
+    end: toNum(d.end)
+  };
+  const msg = document.getElementById("msg");
+  if (!e.name || !e.venue) { msg.textContent = "Please fill all fields"; return; }
+  if (e.end <= e.start) { msg.textContent = "End time must be after start time"; return; }
+  if (hasClash(e)) { msg.textContent = "Clash! Another event is booked at this venue and time"; return; }
+  msg.textContent = "";
+  events.push(e);
+  saveData();
+  ev.target.reset();
+  render();
+};
+
+loadData();
+render();
+</script>
+</body>
+</html>
